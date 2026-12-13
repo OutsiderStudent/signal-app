@@ -18,6 +18,7 @@ import {
   areMapIconsEqual,
   formatPhaseMovements,
   formatSavedAt,
+  getElapsedSeconds,
   getIntersectionStatus,
   isEdgeBackSwipe,
   normalizePhaseMovements,
@@ -519,4 +520,37 @@ test('compares direction marker positions independent of object key order', () =
     { SB: { lat: 37.5, lng: 127 }, NB: { lat: 37.51, lng: 127.01 } },
     { NB: { lat: 37.51, lng: 127.01 }, SB: { lat: 37.5, lng: 127 } },
   )).toBe(true);
+});
+
+test('records the elapsed time at the moment of stopping instead of the last 100ms display tick', () => {
+  expect(getElapsedSeconds(1_000, 13_399)).toBe(12.4);
+  expect(getElapsedSeconds(1_000, 13_349)).toBe(12.3);
+  expect(getElapsedSeconds(5_000, 5_099)).toBe(0.1);
+  expect(getElapsedSeconds(5_000, 4_900)).toBe(0);
+});
+
+describe('generated style safety', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const appSource = fs.readFileSync(path.join(__dirname, 'App.js'), 'utf8');
+  const cssSource = fs.readFileSync(path.join(__dirname, 'index.css'), 'utf8');
+
+  test('uses only opacity modifiers that Tailwind actually generates', () => {
+    const tailwindOpacityScale = new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].map(String));
+    const modifiers = [...appSource.matchAll(/\b(?:bg|text|border|ring|from|via|to|fill|stroke|outline|divide|placeholder|shadow)-[\w#[\].-]+\/([\w.[\]]+)/g)].map(match => match[1]);
+    expect(modifiers.length).toBeGreaterThan(0);
+    const invalid = modifiers.filter(value => !tailwindOpacityScale.has(value) && !/^\[[\d.]+\]$/.test(value));
+    expect(invalid).toEqual([]);
+  });
+
+  test('keeps the measurement panel and dark save bar on generated background colors', () => {
+    expect(appSource).toContain('bg-slate-950/[0.92]');
+    expect(appSource).toContain('dark:bg-[#151922]/[0.92]');
+  });
+
+  test('does not leave a transform on the view container after the screen transition', () => {
+    const appViewRule = cssSource.match(/\.app-view\s*\{([^}]*)\}/);
+    expect(appViewRule).not.toBeNull();
+    expect(appViewRule[1]).not.toMatch(/\b(both|forwards)\b/);
+  });
 });
