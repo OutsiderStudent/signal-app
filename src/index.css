@@ -86,7 +86,8 @@
   .glass-toolbar { border-radius: 9999px; }
   .glass-backdrop { background: rgba(15, 23, 42, 0.38); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
-  .app-view { animation: app-view-forward 300ms cubic-bezier(.2, .9, .2, 1) both; }
+  /* backwards: 애니메이션이 끝난 뒤 transform을 남기지 않는다. 남으면 하단 저장바·측정 패널(fixed)이 화면이 아닌 main 기준으로 배치된다. */
+  .app-view { animation: app-view-forward 300ms cubic-bezier(.2, .9, .2, 1) backwards; }
   .app-view--back { animation-name: app-view-back; }
   .glass-backdrop { animation: app-backdrop-in 210ms ease-out both; }
   .glass-modal { animation: app-modal-in 330ms cubic-bezier(.2, .9, .2, 1.08) both; }
