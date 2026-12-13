@@ -12,6 +12,7 @@ import {
   ProjectIntersectionMap,
   SettingsModal,
   buildExportCsv,
+  measureElapsedSeconds,
   buildGeoJson,
   buildWorkbookData,
   areCoordinatesEqual,
@@ -519,4 +520,13 @@ test('compares direction marker positions independent of object key order', () =
     { SB: { lat: 37.5, lng: 127 }, NB: { lat: 37.51, lng: 127.01 } },
     { NB: { lat: 37.51, lng: 127.01 }, SB: { lat: 37.5, lng: 127 } },
   )).toBe(true);
+});
+
+test('measures elapsed time at the tap and rounds to 0.1 seconds', () => {
+  expect(measureElapsedSeconds(1000, 3300)).toBe(2.3);
+  expect(measureElapsedSeconds(1000, 2700)).toBe(1.7);
+  expect(measureElapsedSeconds(1000, 4100)).toBe(3.1);
+  expect(measureElapsedSeconds(1000, 2250)).toBe(1.3);
+  expect(measureElapsedSeconds(1000, 2249)).toBe(1.2);
+  expect(measureElapsedSeconds(5000, 4990)).toBe(0);
 });

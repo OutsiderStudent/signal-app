@@ -142,6 +142,11 @@ export const finishButtonFeedback = (event, animateRelease = true) => {
     buttonFeedbackTimers.set(button, timer);
 };
 
+export const getTimerNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+
+// 탭한 순간 기준으로 경과 시간을 계산해 0.1초 단위로 반올림합니다.
+export const measureElapsedSeconds = (startTime, now = getTimerNow()) => Math.max(0, Math.round((now - startTime) / 100) / 10);
+
 export const supportsWebVibration = () => typeof navigator !== 'undefined'
     && typeof navigator.vibrate === 'function';
 
@@ -1543,19 +1548,18 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
         setTimer({ active: false, index: null, startTime: 0, elapsed: 0 });
     }, []);
 
-    const startTimer = useCallback((index) => {
+    const startTimer = useCallback((index, startTime = getTimerNow()) => {
         stopAndResetTimer();
-        const startTime = Date.now();
         setTimer({ active: true, index, startTime, elapsed: 0 });
         intervalIdRef.current = setInterval(() => {
-            setTimer(t => ({ ...t, elapsed: (Date.now() - t.startTime) / 1000 }));
+            setTimer(t => ({ ...t, elapsed: (getTimerNow() - t.startTime) / 1000 }));
         }, 100);
     }, [stopAndResetTimer]);
 
     const handleIndividualTimerToggle = (index) => {
         if (isRecordModeActive) return;
         if (timer.active && timer.index === index) {
-            const finalTime = parseFloat(timer.elapsed.toFixed(1));
+            const finalTime = measureElapsedSeconds(timer.startTime);
             stopAndResetTimer();
             const newPhases = JSON.parse(JSON.stringify(phases));
             if (!Array.isArray(newPhases[index].times)) newPhases[index].times = [];
@@ -1589,7 +1593,8 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
 
     const handleRecordAndNext = () => {
         if (!isRecordModeActive || currentRecordingPhaseIndex === null) return;
-        const finalTime = parseFloat(timer.elapsed.toFixed(1));
+        const tappedAt = getTimerNow();
+        const finalTime = measureElapsedSeconds(timer.startTime, tappedAt);
         const newPhases = JSON.parse(JSON.stringify(phases));
         if (!Array.isArray(newPhases[currentRecordingPhaseIndex].times)) newPhases[currentRecordingPhaseIndex].times = [];
         newPhases[currentRecordingPhaseIndex].times.push(finalTime);
@@ -1598,7 +1603,7 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
         const nextIndex = currentRecordingPhaseIndex + 1;
         if (nextIndex < phases.length) {
             setCurrentRecordingPhaseIndex(nextIndex);
-            startTimer(nextIndex);
+            startTimer(nextIndex, tappedAt);
         } else {
             handleToggleRecordMode();
         }
@@ -1903,7 +1908,7 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
                </div>
             </section>
             
-            {isRecordModeActive && currentRecordingPhaseIndex !== null && <div className="fixed inset-x-3 z-50 mx-auto max-w-md rounded-[2rem] border border-white/70 bg-slate-950/92 p-4 text-white shadow-2xl backdrop-blur-xl" style={{ bottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }} role="region" aria-label="현시 측정">
+            {isRecordModeActive && currentRecordingPhaseIndex !== null && <div className="fixed inset-x-3 z-50 mx-auto max-w-md rounded-[2rem] border border-white/70 bg-slate-950/[0.92] p-4 text-white shadow-2xl backdrop-blur-xl" style={{ bottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }} role="region" aria-label="현시 측정">
                 <div className="mb-3 flex items-start justify-between gap-3">
                     <div><p className="text-xs font-bold text-blue-300">현시 측정</p><p className="mt-1 text-2xl font-black">P{currentRecordingPhaseIndex + 1} · {timer.elapsed.toFixed(1)}초</p></div>
                     <button onClick={handleToggleRecordMode} className="min-h-11 rounded-xl bg-white/10 px-3 text-sm font-bold">측정 중지</button>
@@ -1912,7 +1917,7 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
                 <button onClick={handleRecordAndNext} className="soft-button min-h-16 w-full rounded-2xl bg-green-500 px-4 text-lg font-black text-white hover:bg-green-600">{currentRecordingPhaseIndex + 1 < phases.length ? '기록 후 다음' : '기록 완료'}</button>
             </div>}
 
-            {!isRecordModeActive && <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl rounded-[1.4rem] border border-white/70 dark:border-white/10 bg-white/80 dark:bg-[#151922]/92 p-2 shadow-[0_16px_45px_rgba(30,64,175,0.24)] backdrop-blur-xl">
+            {!isRecordModeActive && <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl rounded-[1.4rem] border border-white/70 dark:border-white/10 bg-white/80 dark:bg-[#151922]/[0.92] p-2 shadow-[0_16px_45px_rgba(30,64,175,0.24)] backdrop-blur-xl">
                 <div className="mb-1 flex items-center justify-between px-2 text-[11px] text-gray-600 dark:text-gray-300">
                     <span className={`font-bold ${getIntersectionStatus({ ...details, location: mapCenter, phases }) === '조사완료' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}`}>{getIntersectionStatus({ ...details, location: mapCenter, phases })}</span>
                     <span>{fullSaveState === 'saving' ? '서버에 저장 중' : fullSaveState === 'offline' ? '전송 대기' : fullSaveState === 'error' ? '저장 실패 · 다시 시도' : lastSavedAt ? `마지막 저장 ${formatSavedAt(lastSavedAt)}` : '저장 기록 없음'}</span>

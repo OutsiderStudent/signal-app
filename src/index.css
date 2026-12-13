@@ -86,7 +86,8 @@
   .glass-toolbar { border-radius: 9999px; }
   .glass-backdrop { background: rgba(15, 23, 42, 0.38); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
-  .app-view { animation: app-view-forward 300ms cubic-bezier(.2, .9, .2, 1) both; }
+  /* transform을 쓰면 main이 fixed 요소의 기준이 되어 저장 바·측정 패널이 화면 밖으로 밀립니다. 위치 이동은 left로 처리합니다. */
+  .app-view { position: relative; animation: app-view-forward 300ms cubic-bezier(.2, .9, .2, 1) backwards; }
   .app-view--back { animation-name: app-view-back; }
   .glass-backdrop { animation: app-backdrop-in 210ms ease-out both; }
   .glass-modal { animation: app-modal-in 330ms cubic-bezier(.2, .9, .2, 1.08) both; }
@@ -205,13 +206,13 @@
 }
 
 @keyframes app-view-forward {
-  from { opacity: .58; transform: translateX(22px) scale(.992); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: .58; left: 22px; }
+  to { opacity: 1; left: 0; }
 }
 
 @keyframes app-view-back {
-  from { opacity: .58; transform: translateX(-22px) scale(.992); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: .58; left: -22px; }
+  to { opacity: 1; left: 0; }
 }
 
 @keyframes app-backdrop-in {
