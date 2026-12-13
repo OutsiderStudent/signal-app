@@ -1069,7 +1069,7 @@ export const PhaseSelectionModal = ({ directions = DEFAULT_DIRECTIONS, initialMo
     );
 };
 
-export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, projectId, vibrationEnabled, soundEnabled }) => {
+export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, projectId, vibrationEnabled, soundEnabled, backRequestRef }) => {
     const [details, setDetails] = useState(null);
     const [map, setMap] = useState(null);
     const [mapCenter, setMapCenter] = useState(null); // Confirmed intersection location, not the browsing viewport.
@@ -1125,7 +1125,9 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
         if (soundEnabled) playFeedbackTone();
     }, [soundEnabled, vibrationEnabled]);
 
-    const handleSaveAll = async () => {
+    // leaveAfterLocalSave: 기기(로컬 캐시)에 반영되면 바로 목록으로 나가고, 서버 반영 결과는 알림으로만 알린다.
+    // 약전계에서 서버 응답을 기다리느라 '저장 중…' 화면에 멈춰 있지 않게 하기 위함.
+    const handleSaveAll = async ({ leaveAfterLocalSave = false } = {}) => {
         setIsSaving(true);
         setFullSaveState('saving');
         try {
@@ -1162,7 +1164,20 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
                 pendingWrite.catch(error => {
                     console.error('Queued save failed:', error);
                     setFullSaveState('error');
+                    if (leaveAfterLocalSave) showToast('서버에 저장하지 못했습니다. 교차로를 다시 열어 저장하세요.', 'error');
                 });
+                if (leaveAfterLocalSave) onBack();
+                return;
+            }
+            if (leaveAfterLocalSave) {
+                pendingWrite.then(() => {
+                    localStorage.removeItem(draftKey);
+                    showToast('저장했습니다.');
+                }).catch(error => {
+                    console.error('Failed to save data after leaving:', error);
+                    showToast('서버에 저장하지 못했습니다. 교차로를 다시 열어 저장하세요.', 'error');
+                });
+                onBack();
                 return;
             }
             await pendingWrite;
@@ -1178,11 +1193,11 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
         }
     };
 
-    const handleBack = () => {
+    const leaveWithSaveCheck = () => {
         if (isDirty) {
             showConfirm(
                 "변경사항을 저장하고 목록으로 돌아갈까요?",
-                () => { handleSaveAll().then(onBack) }, // Save and go back
+                () => { handleSaveAll({ leaveAfterLocalSave: true }); }, // Save and go back
                 () => { localStorage.removeItem(draftKey); onBack(); }, // Don't save and go back
                 () => {} // Cancel
             );
@@ -1190,6 +1205,36 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
             onBack();
         }
     };
+
+    // source: 'button'(목록으로) 또는 'swipe'(왼쪽 가장자리 밀기). 두 경로 모두 같은 저장 확인을 거친다.
+    const handleBack = ({ source = 'button' } = {}) => {
+        const isMeasuring = timer.active || isRecordModeActive;
+        if (isMeasuring && source === 'swipe') {
+            showToast('측정 중에는 밀어서 나갈 수 없습니다. 측정을 중지한 뒤 이동하세요.');
+            return;
+        }
+        if (isMeasuring) {
+            showConfirm(
+                '측정 중입니다. 진행 중인 현시 측정을 중지하고 목록으로 갈까요?',
+                () => {
+                    setIsRecordModeActive(false);
+                    setCurrentRecordingPhaseIndex(null);
+                    stopAndResetTimer();
+                    leaveWithSaveCheck();
+                },
+                null,
+                () => {}
+            );
+            return;
+        }
+        leaveWithSaveCheck();
+    };
+
+    useEffect(() => {
+        if (!backRequestRef) return undefined;
+        backRequestRef.current = handleBack;
+        return () => { backRequestRef.current = null; };
+    });
 
     useEffect(() => {
         const unsub = onSnapshot(docRef, { includeMetadataChanges: true }, (doc) => {
@@ -1665,7 +1710,7 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
             {isDirectionSettingsOpen && <DirectionSettingsModal directions={directions} usedDirections={[...new Set([...phases.flatMap(phase => phase.movements.map(movement => movement.direction)), ...Object.keys(mapIcons)])]} onClose={() => setIsDirectionSettingsOpen(false)} onSave={handleSaveDirections} />}
             <header className="mb-4 sm:mb-6">
                 <div className="flex items-center justify-between">
-                    <button onClick={handleBack} className="glass-toolbar flex h-12 items-center gap-2 whitespace-nowrap px-3 text-gray-700 transition-all hover:bg-white/80 dark:text-gray-200 dark:hover:bg-white/10"><ArrowLeft size={20} /> 목록으로</button>
+                    <button onClick={() => handleBack({ source: 'button' })} className="glass-toolbar flex h-12 items-center gap-2 whitespace-nowrap px-3 text-gray-700 transition-all hover:bg-white/80 dark:text-gray-200 dark:hover:bg-white/10"><ArrowLeft size={20} /> 목록으로</button>
                     <div className="h-12 w-12" aria-hidden="true" />
                 </div>
                 <div className="mx-auto mt-2 flex w-fit max-w-full items-start justify-center gap-1 text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl" title={`${details.number}. ${details.name}`}>
@@ -1701,7 +1746,7 @@ export const IntersectionDetail = ({ intersection, db, userId, appId, onBack, pr
                 {isLocationVisible && (
                     <>
                         <div className="relative">
-                            <div ref={mapContainerRef} className="w-full h-96 bg-gray-200 dark:bg-gray-700 rounded-[2rem] shadow-xl overflow-hidden border border-white/70 dark:border-white/10">
+                            <div ref={mapContainerRef} data-no-edge-back className="w-full h-96 bg-gray-200 dark:bg-gray-700 rounded-[2rem] shadow-xl overflow-hidden border border-white/70 dark:border-white/10">
                                 {!isGoogleMapsApiKeyConfigured &&
                                     <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center bg-red-50 text-red-700 p-4 text-center">
                                         <AlertTriangle size={48} className="mb-4" />
@@ -2011,7 +2056,7 @@ export const ProjectIntersectionMap = ({ intersections, onSelect }) => {
                 <span className="flex-shrink-0 rounded-full bg-blue-100 dark:bg-blue-400/15 px-2.5 py-1 text-xs font-bold text-blue-700 dark:text-blue-300">위치 {locatedIntersections.length}/{intersections.length}</span>
             </div>
             {locatedIntersections.length > 0 ? (
-                <div ref={mapContainerRef} className="w-full h-64 sm:h-72 bg-slate-200 dark:bg-slate-800" aria-label="등록된 교차로 지도" />
+                <div ref={mapContainerRef} data-no-edge-back className="w-full h-64 sm:h-72 bg-slate-200 dark:bg-slate-800" aria-label="등록된 교차로 지도" />
             ) : (
                 <div className="h-40 flex flex-col items-center justify-center gap-2 px-6 text-center bg-white/35 dark:bg-white/[0.03] text-gray-500 dark:text-gray-400">
                     <MapPin size={26} className="text-gray-400" />
@@ -2351,6 +2396,7 @@ export default function App() {
     const [isApplyingUpdate, setIsApplyingUpdate] = useState(false);
     const updateCleanupRef = useRef(null);
     const edgeSwipeStartRef = useRef(null);
+    const detailBackRequestRef = useRef(null);
     const isIos = /iPad|iPhone|iPod/i.test(navigator.userAgent)
         || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const vibrationSupported = supportsWebVibration();
@@ -2637,7 +2683,7 @@ export default function App() {
 
     const handleAppTouchStart = useCallback(event => {
         const touch = event.touches?.[0];
-        if (!touch || document.querySelector('.glass-backdrop')) {
+        if (!touch || document.querySelector('.glass-backdrop') || event.target?.closest?.('[data-no-edge-back]')) {
             edgeSwipeStartRef.current = null;
             return;
         }
@@ -2653,7 +2699,8 @@ export default function App() {
         if (!touch || !isEdgeBackSwipe(start, { x: touch.clientX, y: touch.clientY })) return;
 
         if (view === 'detail') {
-            backToIntersections();
+            if (detailBackRequestRef.current) detailBackRequestRef.current({ source: 'swipe' });
+            else backToIntersections();
         } else if (view === 'intersections') {
             backToProjects();
         }
@@ -2779,6 +2826,7 @@ export default function App() {
                         appId={appId}
                         projectId={selectedProjectId}
                         onBack={backToIntersections}
+                        backRequestRef={detailBackRequestRef}
                         vibrationEnabled={vibrationEnabled}
                         soundEnabled={soundEnabled}
                     />
